@@ -551,10 +551,13 @@
         // =====================================================================
         // KONFIGURASI BACKEND API
         // - Jika dijalankan langsung dari server Node.js (server.js), biarkan ''.
-        // - Jika di-host di GitHub Pages (*.github.io), isi dengan URL HTTPS
-        //   server Node.js / Cloudflare Tunnel kamu, misal: 'https://api.domain.com'
+        // - Jika di-host terpisah dari server, isi dengan URL HTTPS server
+        //   Node.js / Cloudflare Tunnel kamu, misal: 'https://api.domain.com'
         // =====================================================================
         const API_BASE_URL = '';
+        const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+        const isBackendConnected = isLocalhost || Boolean(API_BASE_URL.trim());
+        const SERVER_URL = isLocalhost ? '' : API_BASE_URL.trim().replace(/\/$/, '');
 
         // =====================================================================
         // KATALOG PRODUK OTOMOTIF VIVISAVARIAN
@@ -715,7 +718,7 @@
             let isTtsEnabled = true;
             let toastTimeout = null;
             let activeOrderId = null;
-            let activeOrderContext = null; // Menyimpan detail order aktif (DONATION atau ECOMMERCE)
+            let activeOrderContext = null;
             let pollInterval = null;
             let selectedCategory = 'all';
             let searchQuery = '';
@@ -1407,7 +1410,6 @@
                 }
 
                 if (isCurrentEcommerce || isMessageOrder) {
-                    // Simpan struk pesanan ke riwayat pembeli & kosongkan keranjang
                     if (isCurrentEcommerce) {
                         ordersHistory.unshift({
                             orderId: data.orderId,
@@ -1426,7 +1428,6 @@
                         updateCartUI();
                         renderProducts();
 
-                        // Tampilkan modal struk pesanan otomatis
                         renderOrdersHistory();
                         ordersModal.classList.remove('hidden');
                         ordersModal.classList.add('flex');
@@ -1467,10 +1468,9 @@
                 activeOrderContext = null;
             };
 
-            const isGitHubPagesWithoutBackend = !API_BASE_URL && window.location.hostname.endsWith('github.io');
-            if (!isGitHubPagesWithoutBackend) {
+            if (isBackendConnected) {
                 try {
-                    const eventSource = new EventSource(`${API_BASE_URL}/api/stream`);
+                    const eventSource = new EventSource(`${SERVER_URL}/api/stream`);
                     eventSource.onmessage = (event) => {
                         try {
                             const data = JSON.parse(event.data);
@@ -1502,8 +1502,8 @@
                     return;
                 }
 
-                if (isGitHubPagesWithoutBackend) {
-                    alert('Halaman ini berjalan di GitHub Pages (tanpa backend Node.js). Isi variabel API_BASE_URL di index.html dengan URL server Node.js/Tunnel kamu agar checkout QRIS berjalan.');
+                if (!isBackendConnected) {
+                    alert('Sementara pembayaran QRIS belum disambungkan ke server.');
                     return;
                 }
 
@@ -1520,7 +1520,7 @@
                 payOrderQrisBtn.innerHTML = '<span>Menyiapkan QRIS Checkout...</span>';
 
                 try {
-                    const res = await fetch(`${API_BASE_URL}/api/create-qris`, {
+                    const res = await fetch(`${SERVER_URL}/api/create-qris`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -1573,7 +1573,7 @@
 
                     startOrderPolling(data.orderId, buyerName, data.amount, orderPayloadMessage);
                 } catch (err) {
-                    alert('Tidak dapat terhubung ke server pembayaran.');
+                    alert('Sementara pembayaran QRIS belum disambungkan ke server.');
                 } finally {
                     payOrderQrisBtn.disabled = false;
                     payOrderQrisBtn.innerHTML = '<i data-lucide="qr-code" class="w-5 h-5"></i><span>Bayar Sekarang via QRIS</span>';
@@ -1644,7 +1644,7 @@
                 pollInterval = setInterval(async () => {
                     if (!activeOrderId) return;
                     try {
-                        const statusRes = await fetch(`${API_BASE_URL}/api/status/${orderId}`);
+                        const statusRes = await fetch(`${SERVER_URL}/api/status/${orderId}`);
                         const statusData = await statusRes.json();
                         if (statusData.status === 'PAID') {
                             handleVerifiedTransaction({
@@ -1669,8 +1669,8 @@
                     return;
                 }
 
-                if (isGitHubPagesWithoutBackend) {
-                    alert('Halaman ini berjalan di GitHub Pages (tanpa backend Node.js). Isi variabel API_BASE_URL di index.html dengan URL server Node.js/Tunnel kamu.');
+                if (!isBackendConnected) {
+                    alert('Sementara pembayaran QRIS belum disambungkan ke server.');
                     return;
                 }
 
@@ -1682,7 +1682,7 @@
                 submitQrisBtn.innerHTML = '<span>Membuat Kode QRIS...</span>';
 
                 try {
-                    const res = await fetch(`${API_BASE_URL}/api/create-qris`, {
+                    const res = await fetch(`${SERVER_URL}/api/create-qris`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ amount, sender, message, orderType: 'DONATION' })
@@ -1714,7 +1714,7 @@
 
                     startOrderPolling(data.orderId, sender, data.amount, message);
                 } catch (err) {
-                    alert('Tidak dapat terhubung ke server pembayaran.');
+                    alert('Sementara pembayaran QRIS belum disambungkan ke server.');
                 } finally {
                     submitQrisBtn.disabled = false;
                     submitQrisBtn.innerHTML = '<i data-lucide="qr-code" class="w-5 h-5"></i><span>Tampilkan Kode QRIS</span>';
