@@ -328,14 +328,6 @@
     </div>
 
     <script>
-        // =====================================================================
-        // KONFIGURASI BACKEND API
-        // - Jika dibuka langsung dari server Node.js (server.js), biarkan ''.
-        // - Jika di-host di GitHub Pages (*.github.io), isi dengan URL HTTPS
-        //   server Node.js / Cloudflare Tunnel kamu, misal: 'https://api.domain.com'
-        // =====================================================================
-        const API_BASE_URL = '';
-
         document.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
 
@@ -373,61 +365,28 @@
             let pollInterval = null;
 
             // =================================================================
-            // UNLOCK AUDIO & TTS UNTUK BROWSER HP (CHROME ANDROID & SAFARI IOS)
+            // SISTEM TEXT-TO-SPEECH (TTS): "dari [Nama], [Nominal], [Pesan]"
             // =================================================================
-            let sharedAudioCtx = null;
-            let audioUnlocked = false;
-            window.__activeUtterance = null; // Mencegah utterance dihapus GC di Chrome Android
-
-            const unlockMobileAudio = () => {
-                if (audioUnlocked) return;
-                try {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (AudioCtx) {
-                        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-                        if (sharedAudioCtx.state === 'suspended') {
-                            sharedAudioCtx.resume();
-                        }
-                    }
-                    if ('speechSynthesis' in window) {
-                        window.speechSynthesis.getVoices();
-                        // Pancing izin speechSynthesis iOS/Android dengan utterance kosong
-                        const warmUp = new SpeechSynthesisUtterance('');
-                        warmUp.volume = 0;
-                        window.speechSynthesis.speak(warmUp);
-                    }
-                    audioUnlocked = true;
-                } catch (e) {}
-            };
-
-            document.addEventListener('touchstart', unlockMobileAudio, { passive: true });
-            document.addEventListener('click', unlockMobileAudio, { passive: true });
-
             const playChimeSound = () => {
                 try {
                     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (!AudioCtx) return;
-                    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-                    if (sharedAudioCtx.state === 'suspended') {
-                        sharedAudioCtx.resume();
-                    }
-
+                    const ctx = new AudioCtx();
                     const notes = [587.33, 880.00];
                     notes.forEach((freq, idx) => {
-                        const osc = sharedAudioCtx.createOscillator();
-                        const gain = sharedAudioCtx.createGain();
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
                         osc.type = 'sine';
-                        osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime + idx * 0.14);
+                        osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
 
-                        gain.gain.setValueAtTime(0.001, sharedAudioCtx.currentTime + idx * 0.14);
-                        gain.gain.exponentialRampToValueAtTime(0.24, sharedAudioCtx.currentTime + idx * 0.14 + 0.03);
-                        gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + idx * 0.14 + 0.45);
+                        gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
+                        gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.14 + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.45);
 
                         osc.connect(gain);
-                        gain.connect(sharedAudioCtx.destination);
+                        gain.connect(ctx.destination);
 
-                        osc.start(sharedAudioCtx.currentTime + idx * 0.14);
-                        osc.stop(sharedAudioCtx.currentTime + idx * 0.14 + 0.46);
+                        osc.start(ctx.currentTime + idx * 0.14);
+                        osc.stop(ctx.currentTime + idx * 0.14 + 0.46);
                     });
                 } catch (e) {}
             };
@@ -553,28 +512,19 @@
                 if (cleanMsg) parts.push(cleanMsg);
                 const kalimatTTS = parts.join(', ');
 
-                // Panggil speak() secara SINKRON tanpa setTimeout agar tidak diblokir HP
-                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-                    window.speechSynthesis.cancel();
-                }
+                window.speechSynthesis.cancel();
 
-                const voices = availableVoices.length ? availableVoices : window.speechSynthesis.getVoices();
-                const utterance = new SpeechSynthesisUtterance(kalimatTTS);
-                utterance.lang = 'id-ID';
-                utterance.rate = 0.98;
-                utterance.pitch = 1.05;
-                utterance.volume = 1;
+                setTimeout(() => {
+                    const utterance = new SpeechSynthesisUtterance(kalimatTTS);
+                    utterance.lang = 'id-ID';
+                    utterance.rate = 0.98;
+                    utterance.pitch = 1.05;
 
-                const idVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes('id'));
-                if (idVoice) {
-                    utterance.voice = idVoice;
-                }
+                    const idVoice = availableVoices.find(v => v.lang.toLowerCase().includes('id'));
+                    if (idVoice) utterance.voice = idVoice;
 
-                utterance.onend = () => { window.__activeUtterance = null; };
-                utterance.onerror = () => { window.__activeUtterance = null; };
-                window.__activeUtterance = utterance;
-
-                window.speechSynthesis.speak(utterance);
+                    window.speechSynthesis.speak(utterance);
+                }, 320);
             };
 
             toggleTtsBtn.addEventListener('click', () => {
@@ -591,7 +541,6 @@
             });
 
             testTtsBtn.addEventListener('click', () => {
-                unlockMobileAudio();
                 triggerDonationTTS('Blonde', 5000, 'semangat vivi');
             });
 
@@ -675,7 +624,6 @@
 
                 document.querySelectorAll('.replay-tts-btn').forEach(btn => {
                     btn.addEventListener('click', () => {
-                        unlockMobileAudio();
                         const idx = parseInt(btn.dataset.replayIdx, 10);
                         const item = supporters[idx];
                         if (item) triggerDonationTTS(item.name, item.amount, item.message);
@@ -685,6 +633,7 @@
 
             renderSupporters();
 
+            // Handler ketika pembayaran benar-benar terverifikasi PAID dari backend
             const processedOrders = new Set();
             const handleVerifiedDonation = (data) => {
                 if (!data || processedOrders.has(data.orderId)) return;
@@ -728,21 +677,16 @@
                 triggerDonationTTS(data.sender, data.amount, data.message);
             };
 
-            // Dengarkan SSE real-time dari server backend (jika aktif)
-            const isGitHubPagesWithoutBackend = !API_BASE_URL && window.location.hostname.endsWith('github.io');
-            if (!isGitHubPagesWithoutBackend) {
+            // Dengarkan SSE real-time dari server
+            const eventSource = new EventSource('/api/stream');
+            eventSource.onmessage = (event) => {
                 try {
-                    const eventSource = new EventSource(`${API_BASE_URL}/api/stream`);
-                    eventSource.onmessage = (event) => {
-                        try {
-                            const data = JSON.parse(event.data);
-                            if (data.type === 'DONATION_PAID') {
-                                handleVerifiedDonation(data);
-                            }
-                        } catch (e) {}
-                    };
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'DONATION_PAID') {
+                        handleVerifiedDonation(data);
+                    }
                 } catch (e) {}
-            }
+            };
 
             const updateActivePreset = (selectedAmount) => {
                 presetBtns.forEach(btn => {
@@ -799,19 +743,14 @@
                 if (e.target === qrisModal) closeModal();
             });
 
+            // Request QRIS Dinamis ke Backend
             donationForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                unlockMobileAudio();
-
                 const amount = parseInt(amountInput.value, 10);
+
                 if (isNaN(amount) || amount < 1000) {
                     amountError.classList.remove('hidden');
                     amountInput.focus();
-                    return;
-                }
-
-                if (isGitHubPagesWithoutBackend) {
-                    alert('Halaman ini sedang berjalan di GitHub Pages (tanpa backend Node.js). Isi variabel API_BASE_URL di index.html dengan URL server Node.js/Tunnel kamu agar pembuatan QRIS & verifikasi webhook berjalan.');
                     return;
                 }
 
@@ -823,7 +762,7 @@
                 submitQrisBtn.innerHTML = '<span>Membuat Kode QRIS...</span>';
 
                 try {
-                    const res = await fetch(`${API_BASE_URL}/api/create-qris`, {
+                    const res = await fetch('/api/create-qris', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ amount, sender, message })
@@ -843,11 +782,12 @@
                     qrisModal.classList.remove('hidden');
                     qrisModal.classList.add('flex');
 
+                    // Polling cadangan setiap 4 detik jika koneksi SSE terputus di jaringan seluler
                     clearInterval(pollInterval);
                     pollInterval = setInterval(async () => {
                         if (!activeOrderId) return;
                         try {
-                            const statusRes = await fetch(`${API_BASE_URL}/api/status/${activeOrderId}`);
+                            const statusRes = await fetch(`/api/status/${activeOrderId}`);
                             const statusData = await statusRes.json();
                             if (statusData.status === 'PAID') {
                                 handleVerifiedDonation({
