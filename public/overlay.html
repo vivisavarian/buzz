@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Overlay Alert Live • vivisavarian</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        html, body {
+            background: transparent !important;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: translateY(-28px) scale(0.92); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes popOut {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-24px) scale(0.95); }
+        }
+
+        .alert-enter {
+            animation: popIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .alert-exit {
+            animation: popOut 0.35s ease-in forwards;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-start pt-8 px-4 select-none">
+
+    <!-- KARTU ALERT DONASI OVERLAY -->
+    <div id="alert-box" class="hidden w-full max-w-md rounded-3xl p-[2px] bg-gradient-to-r from-[#25F4EE] via-purple-500 to-[#FE2C55] shadow-[0_12px_40px_rgba(254,44,85,0.45)]">
+        <div class="bg-[#111119]/95 backdrop-blur-xl rounded-[22px] px-5 py-4 text-center">
+            <div class="flex items-center justify-center gap-2 mb-1.5">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#25F4EE]/15 text-[#25F4EE] border border-[#25F4EE]/30">
+                    Traktiran Masuk
+                </span>
+                <span id="alert-amount" class="px-3 py-0.5 rounded-full text-xs font-black bg-[#FE2C55] text-white shadow">
+                    Rp 5.000
+                </span>
+            </div>
+
+            <h2 id="alert-sender" class="text-xl font-black text-white tracking-tight truncate">
+                dari Blonde
+            </h2>
+
+            <p id="alert-message" class="mt-1.5 text-sm font-semibold text-gray-100 leading-snug break-words">
+                "semangat vivi"
+            </p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const alertBox = document.getElementById('alert-box');
+            const alertAmount = document.getElementById('alert-amount');
+            const alertSender = document.getElementById('alert-sender');
+            const alertMessage = document.getElementById('alert-message');
+
+            const alertQueue = [];
+            let isPlaying = false;
+            const processedIds = new Set();
+
+            const formatRupiah = (number) => {
+                return new Intl.NumberFormat('id-ID', {
+                    style: 'currency',
+                    currency: 'IDR',
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0
+                }).format(number);
+            };
+
+            const playChimeSound = () => {
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    const ctx = new AudioCtx();
+                    const notes = [587.33, 880.00];
+                    notes.forEach((freq, idx) => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
+
+                        gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
+                        gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + idx * 0.14 + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.45);
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+
+                        osc.start(ctx.currentTime + idx * 0.14);
+                        osc.stop(ctx.currentTime + idx * 0.14 + 0.46);
+                    });
+                } catch (e) {}
+            };
+
+            const angkaKeKata = (nilai) => {
+                nilai = Math.floor(Math.abs(Number(nilai) || 0));
+                if (nilai === 0) return '';
+
+                const satuan = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+
+                const bacaBagian = (n) => {
+                    n = Math.floor(n);
+                    if (n === 0) return '';
+                    if (n < 12) return satuan[n];
+                    if (n < 20) return `${bacaBagian(n - 10)} belas`;
+                    if (n < 100) {
+                        const puluh = Math.floor(n / 10);
+                        const sisa = n % 10;
+                        return `${bacaBagian(puluh)} puluh${sisa > 0 ? ' ' + bacaBagian(sisa) : ''}`;
+                    }
+                    if (n < 200) {
+                        const sisa = n - 100;
+                        return `seratus${sisa > 0 ? ' ' + bacaBagian(sisa) : ''}`;
+                    }
+                    if (n < 1000) {
+                        const ratus = Math.floor(n / 100);
+                        const sisa = n % 100;
+                        return `${bacaBagian(ratus)} ratus${sisa > 0 ? ' ' + bacaBagian(sisa) : ''}`;
+                    }
+                    return '';
+                };
+
+                const parts = [];
+                const miliar = Math.floor(nilai / 1000000000);
+                const juta = Math.floor((nilai % 1000000000) / 1000000);
+                const ribu = Math.floor((nilai % 1000000) / 1000);
+                const sisa = nilai % 1000;
+
+                if (miliar > 0) parts.push(`${bacaBagian(miliar)} miliar`);
+                if (juta > 0) parts.push(`${bacaBagian(juta)} juta`);
+                if (ribu > 0) parts.push(ribu === 1 ? 'seribu' : `${bacaBagian(ribu)} ribu`);
+                if (sisa > 0) parts.push(bacaBagian(sisa));
+
+                return parts.join(' ').trim();
+            };
+
+            const sanitizeSpeechSpelling = (rawText, isName = false) => {
+                let text = (rawText || '')
+                    .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, ' ')
+                    .replace(/([!?.])\1+/g, '$1')
+                    .replace(/[^\p{L}\p{N}\s,.'!?-]/gu, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                if (!text) return '';
+                if (isName) return text;
+
+                const spellingMap = [
+                    [/\byg\b/gi, 'yang'],
+                    [/\bjg\b/gi, 'juga'],
+                    [/\bbgt\b/gi, 'banget'],
+                    [/\bgk\b|\bga\b|\bgak\b/gi, 'nggak'],
+                    [/\btdk\b|\btak\b/gi, 'tidak'],
+                    [/\bdr\b/gi, 'dari'],
+                    [/\butk\b|\buntk\b/gi, 'untuk'],
+                    [/\bdgn\b|\bdg\b/gi, 'dengan'],
+                    [/\bsdh\b|\budh\b/gi, 'sudah'],
+                    [/\bblm\b/gi, 'belum'],
+                    [/\bkmrn\b/gi, 'kemarin'],
+                    [/\bskrg\b/gi, 'sekarang'],
+                    [/\bmksh\b|\bmakasih\b|\bthx\b|\btks\b/gi, 'terima kasih'],
+                    [/\bsmgt\b|\bsmangats\b/gi, 'semangat'],
+                    [/\bkk\b|\bkak\b/gi, 'kakak'],
+                    [/\borg\b/gi, 'orang'],
+                    [/\baja\b|\baj\b/gi, 'saja']
+                ];
+
+                spellingMap.forEach(([pattern, replacement]) => {
+                    text = text.replace(pattern, replacement);
+                });
+
+                return text.replace(/\s+/g, ' ').trim();
+            };
+
+            let availableVoices = [];
+            const loadVoices = () => {
+                if ('speechSynthesis' in window) {
+                    availableVoices = window.speechSynthesis.getVoices();
+                }
+            };
+            loadVoices();
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = loadVoices;
+            }
+
+            const speakPromise = (kalimatTTS) => {
+                return new Promise((resolve) => {
+                    if (!('speechSynthesis' in window)) {
+                        setTimeout(resolve, 4500);
+                        return;
+                    }
+
+                    window.speechSynthesis.cancel();
+                    const utterance = new SpeechSynthesisUtterance(kalimatTTS);
+                    utterance.lang = 'id-ID';
+                    utterance.rate = 0.98;
+                    utterance.pitch = 1.05;
+
+                    const idVoice = availableVoices.find(v => v.lang.toLowerCase().includes('id'));
+                    if (idVoice) utterance.voice = idVoice;
+
+                    let finished = false;
+                    const done = () => {
+                        if (!finished) {
+                            finished = true;
+                            resolve();
+                        }
+                    };
+
+                    utterance.onend = done;
+                    utterance.onerror = done;
+
+                    // Batas aman maksimal 15 detik jika browser source menahan event onend
+                    setTimeout(done, 15000);
+                    window.speechSynthesis.speak(utterance);
+                });
+            };
+
+            const processNextAlert = async () => {
+                if (isPlaying || alertQueue.length === 0) return;
+                isPlaying = true;
+
+                const item = alertQueue.shift();
+                const displaySender = (item.sender || '').trim() || 'Anonim';
+                const displayMessage = (item.message || '').trim();
+
+                alertSender.textContent = `dari ${displaySender}`;
+                alertAmount.textContent = formatRupiah(item.amount);
+                alertMessage.textContent = displayMessage ? `"${displayMessage}"` : 'Mengirim dukungan lewat QRIS 💖';
+
+                alertBox.classList.remove('hidden', 'alert-exit');
+                alertBox.classList.add('alert-enter');
+
+                if (typeof confetti === 'function') {
+                    confetti({
+                        particleCount: 80,
+                        spread: 70,
+                        origin: { y: 0.35 },
+                        colors: ['#25F4EE', '#FE2C55', '#FFFFFF']
+                    });
+                }
+
+                playChimeSound();
+
+                const cleanSender = sanitizeSpeechSpelling(displaySender, true) || 'Anonim';
+                const nominalKata = angkaKeKata(item.amount);
+                const cleanMsg = sanitizeSpeechSpelling(displayMessage, false);
+
+                const parts = [`dari ${cleanSender}`];
+                if (nominalKata) parts.push(nominalKata);
+                if (cleanMsg) parts.push(cleanMsg);
+                const kalimatTTS = parts.join(', ');
+
+                await new Promise(r => setTimeout(r, 350));
+                await speakPromise(kalimatTTS);
+
+                // Tahan banner minimal 2 detik setelah TTS selesai dibacakan
+                await new Promise(r => setTimeout(r, 2000));
+
+                alertBox.classList.remove('alert-enter');
+                alertBox.classList.add('alert-exit');
+                await new Promise(r => setTimeout(r, 360));
+                alertBox.classList.add('hidden');
+
+                isPlaying = false;
+                processNextAlert();
+            };
+
+            const enqueueDonation = (data) => {
+                if (data.orderId && processedIds.has(data.orderId)) return;
+                if (data.orderId) processedIds.add(data.orderId);
+
+                alertQueue.push(data);
+                processNextAlert();
+            };
+
+            // Dengarkan notifikasi real-time dari server
+            const eventSource = new EventSource('/api/stream');
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'DONATION_PAID') {
+                        enqueueDonation(data);
+                    }
+                } catch (e) {}
+            };
+
+            // Mode uji coba: buka /overlay?test=1 untuk tes tampilan & suara di TikTok LIVE Studio
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('test') === '1') {
+                setTimeout(() => {
+                    enqueueDonation({
+                        orderId: 'TEST-OVERLAY-1',
+                        sender: 'Blonde',
+                        amount: 5000,
+                        message: 'semangat vivi'
+                    });
+                }, 1000);
+            }
+        });
+    </script>
+</body>
+</html>
