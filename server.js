@@ -49,12 +49,15 @@ app.get('/api/stream', (req, res) => {
     });
 });
 
-// Buat transaksi QRIS dinamis
+// Buat transaksi QRIS dinamis (Donasi & E-Commerce)
 app.post('/api/create-qris', async (req, res) => {
     try {
         const amount = parseInt(req.body.amount, 10);
         const sender = (req.body.sender || 'Anonim').trim().slice(0, 30);
         const message = (req.body.message || '').trim().slice(0, 150);
+        const orderType = req.body.orderType === 'ECOMMERCE' ? 'ECOMMERCE' : 'DONATION';
+        const items = Array.isArray(req.body.items) ? req.body.items : [];
+        const shipping = req.body.shipping || null;
 
         if (isNaN(amount) || amount < 1000) {
             return res.status(400).json({ error: 'Minimal nominal Rp 1.000' });
@@ -97,8 +100,11 @@ app.post('/api/create-qris', async (req, res) => {
             amount,
             sender,
             message,
+            orderType,
+            items,
+            shipping,
             status: 'PENDING',
-            createdAt: Date.now()
+            createdAt: new Date().toISOString()
         });
 
         return res.json({
@@ -118,6 +124,13 @@ app.get('/api/status/:orderId', (req, res) => {
     const trx = transactions.get(req.params.orderId);
     if (!trx) return res.status(404).json({ error: 'Transaksi tidak ditemukan' });
     return res.json({ orderId: trx.orderId, status: trx.status });
+});
+
+// Daftar pesanan e-commerce yang sudah lunas
+app.get('/api/orders', (req, res) => {
+    const paidOrders = Array.from(transactions.values())
+        .filter(o => o.orderType === 'ECOMMERCE' && o.status === 'PAID');
+    return res.json(paidOrders);
 });
 
 // Webhook resmi dari Midtrans saat dana benar-benar masuk
@@ -156,7 +169,8 @@ app.post('/api/webhook/midtrans', (req, res) => {
             orderId: trx.orderId,
             sender: trx.sender,
             amount: trx.amount,
-            message: trx.message
+            message: trx.message,
+            orderType: trx.orderType
         });
     }
 
@@ -167,26 +181,4 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Server berjalan di http://localhost:${PORT}`);
     console.log(`URL Overlay Live: http://localhost:${PORT}/overlay`);
-});
-// Di dalam handler app.post('/api/create-qris', ...) pada server.js:
-const { amount, sender, message, orderType, items, shipping } = req.body;
-
-// Saat menyimpan ke Map/object orders:
-orders.set(orderId, {
-    orderId,
-    amount: grossAmount,
-    sender: cleanSender,
-    message: cleanMessage,
-    orderType: orderType || 'DONATION',
-    items: items || [],
-    shipping: shipping || null,
-    status: 'PENDING',
-    createdAt: new Date().toISOString()
-});
-
-// Opsional: Endpoint daftar pesanan e-commerce yang sudah lunas
-app.get('/api/orders', (req, res) => {
-    const paidOrders = Array.from(orders.values())
-        .filter(o => o.orderType === 'ECOMMERCE' && o.status === 'PAID');
-    res.json(paidOrders);
 });
