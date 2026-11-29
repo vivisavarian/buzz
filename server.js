@@ -168,3 +168,25 @@ app.listen(PORT, () => {
     console.log(`Server berjalan di http://localhost:${PORT}`);
     console.log(`URL Overlay Live: http://localhost:${PORT}/overlay`);
 });
+// Di dalam handler app.post('/api/create-qris', ...) pada server.js:
+const { amount, sender, message, orderType, items, shipping } = req.body;
+
+// Saat menyimpan ke Map/object orders:
+orders.set(orderId, {
+    orderId,
+    amount: grossAmount,
+    sender: cleanSender,
+    message: cleanMessage,
+    orderType: orderType || 'DONATION',
+    items: items || [],
+    shipping: shipping || null,
+    status: 'PENDING',
+    createdAt: new Date().toISOString()
+});
+
+// Opsional: Endpoint daftar pesanan e-commerce yang sudah lunas
+app.get('/api/orders', (req, res) => {
+    const paidOrders = Array.from(orders.values())
+        .filter(o => o.orderType === 'ECOMMERCE' && o.status === 'PAID');
+    res.json(paidOrders);
+});
